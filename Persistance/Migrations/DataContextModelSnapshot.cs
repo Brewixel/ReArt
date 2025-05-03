@@ -99,12 +99,12 @@ namespace Persistance.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("OwnerId")
+                    b.Property<string>("UserId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("UserId");
 
                     b.ToTable("Posts");
                 });
@@ -239,11 +239,11 @@ namespace Persistance.Migrations
 
             modelBuilder.Entity("Domain.Post", b =>
                 {
-                    b.HasOne("Domain.AppUser", "Owner")
+                    b.HasOne("Domain.AppUser", "User")
                         .WithMany()
-                        .HasForeignKey("OwnerId");
+                        .HasForeignKey("UserId");
 
-                    b.Navigation("Owner");
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
