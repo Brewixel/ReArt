@@ -8,33 +8,58 @@ export default class PostStore {
     editMode = false;
     loading = false;
     loadingInitial = false;
+    feedPostIds: string[] = [];
+    feedLoaded = false;
+    feedLoading = false;
+    feedError = false;
+    nextCursor: string | null = null;
+    private feedVersion = 0;
 
     constructor() {
         makeAutoObservable(this);
     }
 
-    get postsByCreatedOn() {
-        return Array.from(this.postRegistry.values())
-            .sort((a, b) => b.createdAt!.getTime() - a.createdAt!.getTime());
+    get feedPosts() {
+        return this.feedPostIds
+            .map(id => this.postRegistry.get(id))
+            .filter((post): post is PostDetailsDto => post !== undefined);
     }
 
     loadPosts = async () => {
-        this.loadingInitial = true;
+        if (this.feedLoading || (this.feedLoaded && !this.nextCursor)) return;
+
+        const version = this.feedVersion;
+        this.feedLoading = true;
+        this.feedError = false;
         try {
-            const posts = await agent.Posts.list();
+            const page = await agent.Posts.list(this.nextCursor);
+            if (version !== this.feedVersion) return;
+
             runInAction(() => {
-                this.postRegistry = new Map<string, PostDetailsDto>();
-                posts.forEach(post => {
-                    this.setPost(post);
-                });
-                this.loadingInitial = false;
+                page.items.forEach(this.setPost);
+                this.feedPostIds = [...new Set([...this.feedPostIds, ...page.items.map(post => post.id)])];
+                this.nextCursor = page.hasNextPage ? page.nextCursor : null;
+                this.feedLoaded = true;
             });
         } catch (error) {
             console.error(error);
-            runInAction(() => {
-                this.loadingInitial = false;
-            });
+            if (version === this.feedVersion) {
+                runInAction(() => { this.feedError = true; });
+            }
+        } finally {
+            if (version === this.feedVersion) {
+                runInAction(() => { this.feedLoading = false; });
+            }
         }
+    }
+
+    private resetFeed = () => {
+        this.feedVersion++;
+        this.feedPostIds = [];
+        this.feedLoaded = false;
+        this.feedLoading = false;
+        this.feedError = false;
+        this.nextCursor = null;
     }
 
     loadPost = async (id: string) => {
@@ -83,6 +108,7 @@ export default class PostStore {
             const createdPost = await agent.Posts.create(postInput);
             runInAction(() => {
                 this.selectPost(createdPost);
+                this.resetFeed();
                 this.editMode = false;
                 this.loading = false;
             });
@@ -119,6 +145,11 @@ export default class PostStore {
             await agent.Posts.delete(id);
             runInAction(() => {
                 this.postRegistry.delete(id);
+                if (this.feedLoading) {
+                    this.resetFeed();
+                } else {
+                    this.feedPostIds = this.feedPostIds.filter(postId => postId !== id);
+                }
                 this.loading = false;
             });
         } catch (error) {

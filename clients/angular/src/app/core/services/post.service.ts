@@ -3,44 +3,60 @@ import { BehaviorSubject, of, tap } from 'rxjs';
 import { PostDetailsDto } from '../models/post.model';
 import { ApiService } from '../http/api.service';
 
+interface PostFeed {
+  posts: PostDetailsDto[];
+  nextCursor: string | null;
+  loaded: boolean;
+  loading: boolean;
+  error: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class PostService {
-  // A BehaviorSubject to hold the array of posts. Private to prevent outside modification.
-  private readonly _posts = new BehaviorSubject<PostDetailsDto[]>([]);
-  // The public observable that components will subscribe to.
-  readonly posts$ = this._posts.asObservable();
+  private readonly feed = new BehaviorSubject<PostFeed>({
+    posts: [], nextCursor: null, loaded: false, loading: false, error: false
+  });
+  readonly feed$ = this.feed.asObservable();
 
   private readonly _selectedPost = new BehaviorSubject<PostDetailsDto | null>(null);
   readonly selectedPost$ = this._selectedPost.asObservable();
 
-  // A BehaviorSubject to track the initial loading state.
   private readonly _isLoading = new BehaviorSubject<boolean>(false);
   readonly isLoading$ = this._isLoading.asObservable();
 
   constructor(private apiService: ApiService) { }
 
-  // Getter to synchronously access the current value of posts
-  get currentPosts(): PostDetailsDto[] {
-    return this._posts.getValue();
+  loadInitialPosts() {
+    if (!this.feed.value.loaded && !this.feed.value.error) this.loadPosts();
   }
 
   loadPosts() {
-    this._isLoading.next(true);
+    const previous = this.feed.value;
+    if (previous.loading || (previous.loaded && !previous.nextCursor)) return;
 
-    this.apiService.getPosts().pipe(
-      tap(posts => {
-        this._posts.next(posts);
-        this._isLoading.next(false);
-      }),
-    ).subscribe();
+    this.feed.next({ ...previous, loading: true, error: false });
+    this.apiService.getPosts(previous.nextCursor).subscribe({
+      next: page => {
+        const posts = new Map(previous.posts.map(post => [post.id, post]));
+        page.items.forEach(post => posts.set(post.id, post));
+        this.feed.next({
+          posts: [...posts.values()],
+          nextCursor: page.hasNextPage ? page.nextCursor : null,
+          loaded: true,
+          loading: false,
+          error: false
+        });
+      },
+      error: () => this.feed.next({ ...previous, loading: false, error: true })
+    });
   }
 
   loadPost(id: string) {
     this._isLoading.next(true);
 
-    const cachedPost = this.currentPosts.find(p => p.id === id);
+    const cachedPost = this.feed.value.posts.find(p => p.id === id);
     if (cachedPost) {
       this._selectedPost.next(cachedPost);
       this._isLoading.next(false);

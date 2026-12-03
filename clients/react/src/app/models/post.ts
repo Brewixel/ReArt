@@ -11,6 +11,12 @@ export interface PostDetailsDto {
   likesInfo: LikesInfo
 }
 
+export interface PostPage {
+  items: PostDetailsDto[]
+  nextCursor: string | null
+  hasNextPage: boolean
+}
+
 export interface PostCreateDto {
   id?: String
   body: String

@@ -1,9 +1,11 @@
 <div class="dashboard-container">
-  <div *ngIf="isLoading$ | async; else postList" class="loading-container">
-    <p>Loading posts...</p>
-  </div>
-
-  <ng-template #postList>
-    <post-list [posts]="posts$ | async"></post-list>
-  </ng-template>
+  <ng-container *ngIf="feed$ | async as feed">
+    <post-list [posts]="feed.posts"></post-list>
+    <p *ngIf="feed.loading" role="status">{{ feed.loaded ? 'Loading more posts...' : 'Loading posts...' }}</p>
+    <div *ngIf="feed.error">
+      <p>Could not load posts.</p>
+      <button type="button" (click)="loadPosts()">Retry</button>
+    </div>
+  </ng-container>
+  <div #loadMore class="load-more" aria-hidden="true"></div>
 </div>

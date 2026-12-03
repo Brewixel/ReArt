@@ -1,5 +1,5 @@
 import axios, { AxiosError, AxiosResponse } from "axios";
-import { PostCreateDto, PostDetailsDto } from "../models/post";
+import { PostCreateDto, PostDetailsDto, PostPage } from "../models/post";
 import { toast } from "react-toastify";
 import { router } from "../router/Routes";
 import { store } from "../stores/store";
@@ -27,10 +27,12 @@ axios.interceptors.response.use(async response => {
     await sleep(1000);
     return response;
 }, (error: AxiosError) => {
+    if (!error.response) return Promise.reject(error);
+
     const {data, status, config} = error.response as AxiosResponse;
     switch (status) {
         case 400:
-            if (config.method === 'get' && Object.prototype.hasOwnProperty.call(data.errors, 'id')) {
+            if (config.method === 'get' && data.errors && Object.prototype.hasOwnProperty.call(data.errors, 'id')) {
                 router.navigate('/not-found');
             }
             if (data.errors) {
@@ -56,6 +58,7 @@ axios.interceptors.response.use(async response => {
             router.navigate("/not-found");
             break;
         case 500:
+            if (config.method === 'get' && config.url === '/posts') break;
             store.commonStore.setServerError(data);
             router.navigate("/server-error");
             break;
@@ -75,7 +78,7 @@ const requests = {
 }
 
 const Posts = {
-    list: () => requests.get<PostDetailsDto[]>('/posts'),
+    list: (cursor: string | null) => axios.get<PostPage>('/posts', { params: { cursor } }).then(responseBody),
     details: (id: string) => requests.get<PostDetailsDto>(`/posts/${id}`),
     create: (post: PostCreateDto) => requests.post<PostDetailsDto>('/posts', post),
     update: (post: PostCreateDto) => requests.put<PostDetailsDto>(`/posts/${post.id}`, post),

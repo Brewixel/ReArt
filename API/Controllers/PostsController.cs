@@ -6,10 +6,10 @@ namespace API.Controllers
     public class PostsController : BaseApiController
 	{
 		[HttpGet]
-		public async Task<IActionResult> GetPosts()
+		public async Task<IActionResult> GetPosts([FromQuery] PostQueryParams parameters, CancellationToken cancellationToken)
 		{
 			return HandleResult(
-				await Mediator.Send(new List.Query()));
+				await Mediator.Send(new List.Query { Params = parameters }, cancellationToken));
 		}
 
 		[HttpGet("{id}")]

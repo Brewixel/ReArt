@@ -69,7 +69,7 @@ namespace API.Tests
 		#region --- GetPosts Tests ---
 
 		[Fact]
-		public async Task GetPosts_ReturnsOkObjectResult_WithListOfPosts_WhenSuccessful()
+		public async Task GetPosts_ReturnsPageAndForwardsParametersAndCancellation()
 		{
 			// Arrange
 			var postsList = new List<PostDetailsDto>
@@ -77,22 +77,26 @@ namespace API.Tests
 				CreateSamplePostDetailsDto(),
 				CreateSamplePostDetailsDto()
 			};
-			var successResult = Result<List<PostDetailsDto>>.Success(postsList);
+			var parameters = new PostQueryParams { PageSize = 2, Cursor = "previous-cursor" };
+			using var cancellation = new CancellationTokenSource();
+			var successResult = Result<CursorPage<PostDetailsDto>>.Success(new(postsList, "next-cursor", true));
 			_mediatorMock
 				.Setup(m => m.Send(It.IsAny<List.Query>(), It.IsAny<CancellationToken>()))
 				.ReturnsAsync(successResult);
 
 			// Act
-			var result = await _controller.GetPosts();
+			var result = await _controller.GetPosts(parameters, cancellation.Token);
 
 			// Assert
 			var okResult = Assert.IsType<OkObjectResult>(result);
-			var returnValue = Assert.IsType<List<PostDetailsDto>>(okResult.Value);
-			Assert.Equal(2, returnValue.Count);
+			var returnValue = Assert.IsType<CursorPage<PostDetailsDto>>(okResult.Value);
+			Assert.Equal(postsList, returnValue.Items);
+			Assert.Equal("next-cursor", returnValue.NextCursor);
+			Assert.True(returnValue.HasNextPage);
 			_mediatorMock.Verify(
 				m => m.Send(
-					It.IsAny<List.Query>(),
-					It.IsAny<CancellationToken>()),
+					It.Is<List.Query>(query => query.Params == parameters),
+					cancellation.Token),
 				Times.Once);
 		}
 
@@ -100,7 +104,7 @@ namespace API.Tests
 		public async Task GetPosts_ReturnsNotFoundResult_WhenResultIsSuccessButValueIsNull()
 		{
 			// Arrange
-			var nullDataResult = Result<List<PostDetailsDto>>.Success(null);
+			var nullDataResult = Result<CursorPage<PostDetailsDto>>.Success(null);
 			_mediatorMock
 				.Setup(m => m.Send(
 					It.IsAny<List.Query>(),
@@ -108,7 +112,7 @@ namespace API.Tests
 				.ReturnsAsync(nullDataResult);
 
 			// Act
-			var result = await _controller.GetPosts();
+			var result = await _controller.GetPosts(new PostQueryParams(), CancellationToken.None);
 
 			// Assert
 			Assert.IsType<NotFoundResult>(result);
@@ -118,7 +122,7 @@ namespace API.Tests
 		public async Task GetPosts_ReturnsBadRequestObjectResult_WhenResultIsFailure()
 		{
 			// Arrange
-			var failureResult = Result<List<PostDetailsDto>>.Failure("Error fetching posts");
+			var failureResult = Result<CursorPage<PostDetailsDto>>.Failure("Error fetching posts");
 			_mediatorMock
 				.Setup(m => m.Send(
 					It.IsAny<List.Query>(),
@@ -126,7 +130,7 @@ namespace API.Tests
 				.ReturnsAsync(failureResult);
 
 			// Act
-			var result = await _controller.GetPosts();
+			var result = await _controller.GetPosts(new PostQueryParams(), CancellationToken.None);
 
 			// Assert
 			var badRequestResult = Assert.IsType<BadRequestObjectResult>(result);

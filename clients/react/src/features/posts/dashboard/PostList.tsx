@@ -4,11 +4,11 @@ import PostListItem from "./PostListItem";
 
 export default observer(function PostList() {
     const { postStore } = useStore();
-    const { postsByCreatedOn: postsByCreatedOn } = postStore;
+    const { feedPosts } = postStore;
 
     return (
         <>
-            {postsByCreatedOn.map(post => (
+            {feedPosts.map(post => (
                 <PostListItem key={post.id} post={post} />
             ))}
         </>

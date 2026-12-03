@@ -36,6 +36,9 @@ namespace Persistence
 				}
 			}
 
+			builder.Entity<Post>()
+				.HasIndex(post => new { post.CreatedAt, post.Id });
+
 			builder.Entity<Comment>()
 				.HasOne(x => x.Post)
 				.WithMany(x => x.Comments)

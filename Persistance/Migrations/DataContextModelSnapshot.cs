@@ -191,6 +191,8 @@ namespace Persistance.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("CreatedAt", "Id");
+
                     b.ToTable("Posts");
                 });
 
