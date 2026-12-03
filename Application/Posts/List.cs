@@ -1,6 +1,8 @@
 using Application.Core;
+using Application.Images;
 using Application.Interfaces;
-using AutoMapper;
+using Application.Likes;
+using Application.Users;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
@@ -17,13 +19,11 @@ namespace Application.Posts
 		public class Handler : IRequestHandler<Query, Result<CursorPage<PostDetailsDto>>>
 		{
 			private readonly DataContext _context;
-			private readonly IMapper _mapper;
 			private readonly IUserAccessor _userAccessor;
 
-			public Handler(DataContext context, IMapper mapper, IUserAccessor userAccessor)
+			public Handler(DataContext context, IUserAccessor userAccessor)
 			{
 				_context = context;
-				_mapper = mapper;
 				_userAccessor = userAccessor;
 			}
 
@@ -46,34 +46,44 @@ namespace Application.Posts
 						(post.CreatedAt == cursor.CreatedAt && post.Id.CompareTo(cursor.Id) < 0));
 				}
 
-				var posts = await query
+				var userId = _userAccessor.GetUserId();
+
+				var items = await query
 					.OrderByDescending(post => post.CreatedAt)
 					.ThenByDescending(post => post.Id)
 					.Take(parameters.PageSize + 1)
-					.Include(x => x.User)
-					.Include(x => x.Image)
-					.Include(x => x.Likes)
+					.Select(post => new PostDetailsDto
+					{
+						Id = post.Id,
+						Body = post.Body,
+						CreatedAt = post.CreatedAt,
+						User = post.User == null ? null : new UserDetailsDto
+						{
+							Id = post.User.Id,
+							DisplayName = post.User.DisplayName,
+							CreatedAt = post.User.CreatedAt,
+							Email = post.User.Email,
+							Bio = post.User.Bio
+						},
+						Image = post.Image == null ? null : new ImageDto
+						{
+							Format = post.Image.Format,
+							Base64Data = post.Image.Base64Data
+						},
+						LikesInfo = new LikesInfo
+						{
+							Count = post.Likes.Count(),
+							IsLiked = post.Likes.Any(like => like.UserId == userId)
+						}
+					})
 					.ToListAsync(cancellationToken);
 
-				var hasNextPage = posts.Count > parameters.PageSize;
+				var hasNextPage = items.Count > parameters.PageSize;
 				if (hasNextPage)
-					posts.RemoveAt(parameters.PageSize);
-
-				var userId = _userAccessor.GetUserId();
-				var items = new List<PostDetailsDto>(posts.Count);
-				foreach (var post in posts)
-				{
-					var postDto = _mapper.Map<PostDetailsDto>(post);
-					postDto.LikesInfo = new Likes.LikesInfo
-					{
-						Count = post.Likes?.Count ?? 0,
-						IsLiked = post.Likes?.Any(x => x.UserId == userId) ?? false,
-					};
-					items.Add(postDto);
-				}
+					items.RemoveAt(parameters.PageSize);
 
 				var nextCursor = hasNextPage
-					? new PostCursor(posts[^1].CreatedAt.ToUniversalTime(), posts[^1].Id, parameters.Sort).Encode()
+					? new PostCursor(items[^1].CreatedAt.ToUniversalTime(), items[^1].Id, parameters.Sort).Encode()
 					: null;
 				return Result<CursorPage<PostDetailsDto>>.Success(new CursorPage<PostDetailsDto>(items, nextCursor, hasNextPage));
 			}

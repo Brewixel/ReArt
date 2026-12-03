@@ -1,10 +1,10 @@
 using Application.Core;
 using Application.Interfaces;
 using Application.Posts;
-using AutoMapper;
 using Domain;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Moq;
 using Persistence;
 
@@ -61,6 +61,71 @@ public class PostPaginationTests
 		Assert.Null(exactPage.NextCursor);
 	}
 
+	[Fact]
+	public async Task ProjectsFeedWithLikeCountsAndViewerStateInOneQuery()
+	{
+		await using var connection = new SqliteConnection("Data Source=:memory:");
+		await connection.OpenAsync();
+		var commands = new List<string>();
+		await using var context = new DataContext(new DbContextOptionsBuilder()
+			.UseSqlite(connection)
+			.LogTo(commands.Add, new[] { RelationalEventId.CommandExecuted })
+			.Options);
+		await context.Database.EnsureCreatedAsync();
+
+		var author = new AppUser
+		{
+			DisplayName = "Author",
+			Email = "author@example.test",
+			Bio = "Bio",
+			Image = new Image { Format = "png", Base64Data = "avatar" }
+		};
+		var viewer = new AppUser { DisplayName = "Viewer" };
+		var likedPost = new Post
+		{
+			Body = "Liked post",
+			User = author,
+			Image = new Image { Format = "jpeg", Base64Data = "photo" },
+			Likes = new List<Like> { new() { User = author }, new() { User = viewer } }
+		};
+		var otherPost = new Post { User = author, Likes = new List<Like> { new() { User = author } } };
+		var postWithoutAuthor = new Post();
+		context.Posts.AddRange(likedPost, otherPost, postWithoutAuthor);
+		await context.SaveChangesAsync();
+		context.ChangeTracker.Clear();
+		commands.Clear();
+
+		var page = await LoadPage(CreateHandler(context, viewer.Id), pageSize: 3);
+
+		var command = Assert.Single(commands);
+		Assert.Contains("COUNT(*)", command);
+		Assert.Contains("EXISTS", command);
+		Assert.DoesNotContain("PasswordHash", command);
+
+		var likedItem = Assert.Single(page.Items, item => item.Id == likedPost.Id);
+		Assert.Equal(likedPost.Body, likedItem.Body);
+		Assert.Equal(author.Id, likedItem.User.Id);
+		Assert.Equal(author.DisplayName, likedItem.User.DisplayName);
+		Assert.Equal(author.CreatedAt.ToLocalTime(), likedItem.User.CreatedAt);
+		Assert.Equal(author.Email, likedItem.User.Email);
+		Assert.Equal(author.Bio, likedItem.User.Bio);
+		Assert.Null(likedItem.User.Image);
+		Assert.Equal(likedPost.Image.Format, likedItem.Image.Format);
+		Assert.Equal(likedPost.Image.Base64Data, likedItem.Image.Base64Data);
+		Assert.Equal(2, likedItem.LikesInfo.Count);
+		Assert.True(likedItem.LikesInfo.IsLiked);
+
+		var otherItem = Assert.Single(page.Items, item => item.Id == otherPost.Id);
+		Assert.Equal(1, otherItem.LikesInfo.Count);
+		Assert.False(otherItem.LikesInfo.IsLiked);
+
+		var itemWithoutAuthor = Assert.Single(page.Items, item => item.Id == postWithoutAuthor.Id);
+		Assert.Null(itemWithoutAuthor.User);
+		Assert.Null(itemWithoutAuthor.Image);
+		Assert.Equal(0, itemWithoutAuthor.LikesInfo.Count);
+		Assert.False(itemWithoutAuthor.LikesInfo.IsLiked);
+	}
+
 	[Theory]
 	[InlineData(0, 0, null)]
 	[InlineData(101, 0, null)]
@@ -78,10 +143,9 @@ public class PostPaginationTests
 		Assert.False(result.IsSuccess);
 	}
 
-	private static List.Handler CreateHandler(DataContext context)
+	private static List.Handler CreateHandler(DataContext context, string userId = null)
 	{
-		var mapper = new MapperConfiguration(config => config.AddProfile<MappingProfiles>()).CreateMapper();
-		return new List.Handler(context, mapper, Mock.Of<IUserAccessor>());
+		return new List.Handler(context, Mock.Of<IUserAccessor>(accessor => accessor.GetUserId() == userId));
 	}
 
 	private static async Task<CursorPage<PostDetailsDto>> LoadPage(List.Handler handler, string cursor = null, int pageSize = 2)
