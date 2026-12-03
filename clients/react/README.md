@@ -1,10 +1,10 @@
-Данный репозиторий - frontend(React) часть проекта **ReArt**.
+# React-клиент ReArt
 
 **ReArt** - Социальная сеть для цифровых художников с возможностью создать портфолио работ и получать обратную связь. Это прокаченная версия [дипломной работы](https://github.com/SameGoone/Artbuk), переписанная с применением современных паттернов и технологий.
 
-[Backend](https://github.com/SameGoone/ReArt)
+[Backend](../../API/)
 
-[Frontend на Angular](https://github.com/SameGoone/ReArt_client_angular)
+[Frontend на Angular](../angular/)
 
 Стек: React, MobX, React Router, Semantic UI, Axios, Formic, Yup, Vite.
 
