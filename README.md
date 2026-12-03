@@ -1,37 +1,83 @@
 # ReArt
 
-**ReArt** - Социальная сеть для цифровых художников с возможностью создать портфолио работ и получать обратную связь. Это прокаченная версия [дипломной работы](https://github.com/SameGoone/Artbuk), переписанная с применением современных паттернов и технологий.
+ReArt is a web app where digital artists can share their work and get feedback. Users can publish posts with images, browse the feed, like posts, and leave comments that appear in real time.
 
-В репозитории находятся [API на ASP.NET Core](API/), [клиент на React](clients/react/) и [клиент на Angular](clients/angular/). Оба клиента работают с одним API.
+The repository contains one ASP.NET Core API and two web clients.
 
-Проект построен на **Clean Architecture** с применением паттерна **Mediator**.
+| Component | Stack | What it does |
+| --- | --- | --- |
+| [API](API/) | ASP.NET Core 8, EF Core, SQLite, MediatR, SignalR | Provides JWT authentication, posts, user profiles, likes, and real-time comments |
+| [React client](clients/react/) | React, TypeScript, MobX, Vite | The main client. Supports sign-up, sign-in, browsing the feed, publishing and editing posts, viewing profiles, liking posts, and commenting |
+| [Angular client](clients/angular/) | Angular, TypeScript, RxJS | Supports sign-up, sign-in, browsing the feed, and viewing individual posts |
 
-**Стек**: ASP.Net, Entity Framework, SignalR, JWT-аутентификация, xUnit, Moq
+The API uses <ins>cursor-based pagination</ins> for the feed, and both clients load the next page as you scroll.
 
-## Локальный запуск
+HTTP controllers and the SignalR hub pass commands and queries to [MediatR handlers](Application/) organized by feature.
 
-Понадобятся .NET 8 SDK и Node.js 22 с npm. Для новой базы SQLite установи [инструмент `dotnet-ef` версии 8.x](https://learn.microsoft.com/ef/core/cli/dotnet) и примени миграции из каталога `API`:
+## Try the demo
 
-```powershell
-cd API
-dotnet ef database update --project ../Persistance --startup-project .
-dotnet run
+In `Development`, the API applies migrations at startup. If the users and posts tables are both empty, it creates 47 posts with images and three demo accounts.
+
+Sign in with `reart.demo.alex@example.test`, `reart.demo.mira@example.test`, or `reart.demo.sam@example.test`. All three accounts use the password `ReArtDemo2026!`.
+
+1. Sign up or sign in to the React client and publish a post with an image.
+2. Open the same post in a second browser tab.
+3. Submit a comment in the first tab. The comment appears in the second tab without a page refresh.
+
+To see pagination, use a fresh local database and open the React feed after signing in. Scroll toward the bottom to load more posts. In your browser's Network tab, look for follow-up `GET /api/posts` requests with a `cursor` parameter.
+
+## Run locally
+
+You'll need the .NET 8 SDK and Node.js 22 with npm. If you don't already have the [EF Core CLI](https://learn.microsoft.com/ef/core/cli/dotnet) version 8.x, install it with the following command.
+
+```sh
+dotnet tool install --global dotnet-ef --version 8.0.8
 ```
 
-API будет доступен по адресу `http://localhost:5010`. В отдельных терминалах из корня репозитория можно запустить любой клиент или оба сразу.
+### Start the API
 
-**React** — `http://localhost:3000`
+From the repository root, apply the migrations to create the local SQLite database, then start the API.
 
-```powershell
+```sh
+cd API
+dotnet ef database update --project ../Persistance --startup-project .
+dotnet run --launch-profile http
+```
+
+The API listens at `http://localhost:5010`. Open [Swagger UI](http://localhost:5010/swagger) to explore the HTTP endpoints.
+
+### Start the React client
+
+Open a separate terminal at the repository root.
+
+```sh
 cd clients/react
 npm ci
 npm run dev
 ```
 
-**Angular** — `http://localhost:4200`
+Open [http://localhost:3000](http://localhost:3000).
 
-```powershell
+### Start the Angular client
+
+To try the Angular client, open another terminal at the repository root.
+
+```sh
 cd clients/angular
 npm ci
 npm start
 ```
+
+Open [http://localhost:4200](http://localhost:4200). Both clients can run at the same time and use the same API.
+
+## Run the API tests
+
+Run this command from the repository root.
+
+```sh
+dotnet test ReArt.sln
+```
+
+## Project background
+
+ReArt builds on [Artbuk](https://github.com/Brewixel/Artbuk), my original graduation project.
