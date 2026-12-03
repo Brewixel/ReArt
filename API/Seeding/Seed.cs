@@ -1,6 +1,8 @@
 using Domain;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Persistence;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,6 +12,7 @@ namespace API.Seeding;
 internal static partial class Seed
 {
 	private const string DemoPassword = "ReArtDemo2026!";
+	private const int DemoUserCount = 100;
 
 	public static async Task RunAsync(IServiceProvider services)
 	{
@@ -21,13 +24,17 @@ internal static partial class Seed
 		if (await context.Users.AnyAsync() || await context.Posts.AnyAsync())
 			return;
 
-		var firstPostDate = DateTime.UtcNow.AddHours(-1);
-		var authors = new[]
-		{
-			CreateAuthor("alex", "Alex", firstPostDate.AddDays(-1)),
-			CreateAuthor("mira", "Mira", firstPostDate.AddDays(-1)),
-			CreateAuthor("sam", "Sam", firstPostDate.AddDays(-1))
-		};
+		var latestPostDate = DateTime.UtcNow.AddHours(-1);
+		var earliestPostDate = latestPostDate.AddDays(-7);
+		var accountDate = earliestPostDate.AddDays(-1);
+		AppUser[] authors =
+		[
+			CreateAuthor("alex", "Alex", accountDate),
+			CreateAuthor("mira", "Mira", accountDate),
+			CreateAuthor("sam", "Sam", accountDate),
+			.. Enumerable.Range(4, DemoUserCount - 3).Select(number =>
+				CreateAuthor($"{number:D3}", $"Demo Artist {number}", accountDate))
+		];
 		var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
 		foreach (var author in authors)
 		{
@@ -37,24 +44,89 @@ internal static partial class Seed
 					string.Join(" ", result.Errors.Select(error => error.Description)));
 		}
 
-		var index = 0;
-		foreach (var (fileName, format, base64Data) in Wallpapers())
+		var wallpapers = Wallpapers().Select(wallpaper =>
 		{
-			var createdAt = firstPostDate.AddMinutes(-index);
-			var fileKey = SHA256.HashData(Encoding.UTF8.GetBytes($"ReArt.WallpaperSeed/{fileName}"));
-			context.Posts.Add(new Post
+			var fileKey = SHA256.HashData(Encoding.UTF8.GetBytes($"ReArt.WallpaperSeed/{wallpaper.FileName}"));
+			var image = new Image
 			{
 				Id = new Guid(fileKey.AsSpan(0, 16)),
-				Body = Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' '),
-				CreatedAt = createdAt,
-				User = authors[index % authors.Length],
-				Image = new Image { Format = format, Base64Data = base64Data, CreatedAt = createdAt }
-			});
-			index++;
-		}
+				Format = wallpaper.Format,
+				Base64Data = wallpaper.Base64Data,
+				CreatedAt = earliestPostDate
+			};
+			var caption = Path.GetFileNameWithoutExtension(wallpaper.FileName).Replace('-', ' ').Replace('_', ' ');
+			return (Caption: caption, Image: image);
+		}).ToArray();
+		var images = wallpapers.Select(wallpaper => wallpaper.Image).ToArray();
+		var wallpaperIds = images.Select(image => image.Id).ToArray();
+		var existingImageIds = (await context.Images.Where(image => wallpaperIds.Contains(image.Id))
+			.Select(image => image.Id).ToListAsync()).ToHashSet();
+		context.Images.AddRange(images.Where(image => !existingImageIds.Contains(image.Id)));
 
 		await context.SaveChangesAsync();
+		context.ChangeTracker.Clear();
+		await SeedPostsAsync(context, transaction, authors, wallpapers, earliestPostDate, latestPostDate);
 		await transaction.CommitAsync();
+	}
+
+	private static async Task SeedPostsAsync(
+		DataContext context,
+		IDbContextTransaction transaction,
+		AppUser[] authors,
+		(string Caption, Image Image)[] wallpapers,
+		DateTime earliestPostDate,
+		DateTime latestPostDate)
+	{
+		var random = new Random(0);
+		var userIds = authors.Select(author => author.Id).ToArray();
+		var images = wallpapers.Select(wallpaper => wallpaper.Image).ToArray();
+		var postDateRangeSeconds = (int)(latestPostDate - earliestPostDate).TotalSeconds;
+
+		// Reuse one SQLite command for the hundreds of thousands of like rows.
+		await using var insertLike = ((SqliteConnection)context.Database.GetDbConnection()).CreateCommand();
+		insertLike.Transaction = (SqliteTransaction)transaction.GetDbTransaction();
+		insertLike.CommandText = "INSERT INTO Likes (Id, CreatedAt, UserId, PostId) VALUES ($id, $createdAt, $userId, $postId)";
+		var likeId = insertLike.Parameters.Add("$id", SqliteType.Text);
+		var likeDate = insertLike.Parameters.Add("$createdAt", SqliteType.Text);
+		var likerId = insertLike.Parameters.Add("$userId", SqliteType.Text);
+		var likedPostId = insertLike.Parameters.Add("$postId", SqliteType.Text);
+		insertLike.Prepare();
+
+		foreach (var author in authors)
+		{
+			context.Attach(author);
+			context.Images.AttachRange(images);
+			var posts = new Post[random.Next(5, 101)];
+			for (var index = 0; index < posts.Length; index++)
+			{
+				var wallpaper = wallpapers[random.Next(wallpapers.Length)];
+				posts[index] = new Post
+				{
+					Body = wallpaper.Caption,
+					CreatedAt = earliestPostDate.AddSeconds(random.Next(postDateRangeSeconds + 1)),
+					User = author,
+					Image = wallpaper.Image
+				};
+			}
+
+			context.Posts.AddRange(posts);
+			await context.SaveChangesAsync();
+			context.ChangeTracker.Clear();
+
+			foreach (var post in posts)
+			{
+				random.Shuffle(userIds);
+				var likeCount = random.Next(2, userIds.Length + 1);
+				likedPostId.Value = post.Id;
+				for (var index = 0; index < likeCount; index++)
+				{
+					likeId.Value = Guid.NewGuid();
+					likeDate.Value = post.CreatedAt.AddSeconds(index + 1);
+					likerId.Value = userIds[index];
+					await insertLike.ExecuteNonQueryAsync();
+				}
+			}
+		}
 	}
 
 	private static AppUser CreateAuthor(string name, string displayName, DateTime createdAt) => new()

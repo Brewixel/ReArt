@@ -16,9 +16,9 @@ HTTP controllers and the SignalR hub pass commands and queries to [MediatR handl
 
 ## Try the demo
 
-In `Development`, the API applies migrations at startup. If the users and posts tables are both empty, it creates 47 posts with images and three demo accounts.
+In `Development`, the API applies migrations at startup. If the users and posts tables are both empty, it creates 100 demo accounts. Each account has 5–100 posts that share a pool of 47 images. Each post has 2–100 likes from distinct demo accounts.
 
-Sign in with `reart.demo.alex@example.test`, `reart.demo.mira@example.test`, or `reart.demo.sam@example.test`. All three accounts use the password `ReArtDemo2026!`.
+Sign in with `reart.demo.alex@example.test`, `reart.demo.mira@example.test`, `reart.demo.sam@example.test`, or any numbered account from `reart.demo.004@example.test` through `reart.demo.100@example.test`. All demo accounts use the password `ReArtDemo2026!`.
 
 1. Sign up or sign in to the React client and publish a post with an image.
 2. Open the same post in a second browser tab.
