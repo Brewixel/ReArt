@@ -1,10 +1,9 @@
 import { useEffect } from "react";
-import { Grid, GridColumn } from "semantic-ui-react";
+import { Grid } from "semantic-ui-react";
 import PostList from "./PostList";
 import { useStore } from "../../../app/stores/store";
 import { observer } from "mobx-react-lite";
 import LoadingComponent from "../../../app/layout/LoadingComponent";
-import PostFilters from "./PostFilters";
 
 
 export default observer (function PostDashboard() {

@@ -1,9 +1,13 @@
 import { useField } from "formik";
 import { Form, Label } from "semantic-ui-react";
-import DatePicker, { DatePickerProps } from "react-datepicker";
+import DatePicker, { type DatePickerProps } from "react-datepicker";
 
-export default function MyDateInput(props: DatePickerProps) {
-    const [field, meta, helpers] = useField(props.name!);
+type Props = Extract<DatePickerProps, { selectsRange?: never; selectsMultiple?: never }> & {
+    name: string;
+};
+
+export default function MyDateInput(props: Props) {
+    const [field, meta, helpers] = useField(props.name);
 
     return (
         <Form.Field error={meta.touched && !!meta.error}>

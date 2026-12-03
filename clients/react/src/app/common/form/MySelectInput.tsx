@@ -18,7 +18,7 @@ export default function MySelectInput(props: Props) {
                 clearable
                 options={props.options}
                 value={field.value || null}
-                onChange={(e, d) => helpers.setValue(d.value)}
+                onChange={(_, data) => helpers.setValue(data.value)}
                 onBlur={() => helpers.setTouched(true)}
                 placeholder={props.placeholder}
             />
