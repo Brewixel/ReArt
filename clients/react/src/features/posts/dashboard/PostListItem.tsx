@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Image, Item, Segment } from 'semantic-ui-react';
-import { Post } from '../../../app/models/post';
+import type { PostDetailsDto } from '../../../app/models/post';
 import { format } from 'date-fns';
 import LikeButton from '../../likes/LikeButton';
 
 interface Props {
-    post: Post
+    post: PostDetailsDto
 }
 
 export default function PostListItem({ post }: Props) {

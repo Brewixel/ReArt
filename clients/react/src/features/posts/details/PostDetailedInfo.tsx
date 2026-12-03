@@ -1,10 +1,10 @@
 import { observer } from 'mobx-react-lite';
 import { Segment, Grid, Icon } from 'semantic-ui-react'
-import { Post } from "../../../app/models/post";
+import type { PostDetailsDto } from "../../../app/models/post";
 import { format } from 'date-fns';
 
 interface Props {
-    post: Post
+    post: PostDetailsDto
 }
 
 export default observer(function PostDetailedInfo({ post }: Props) {

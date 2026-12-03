@@ -1,12 +1,12 @@
 import { observer } from 'mobx-react-lite';
 import { Button, Image, Item, Segment } from 'semantic-ui-react'
-import { Post } from "../../../app/models/post";
+import type { PostDetailsDto } from "../../../app/models/post";
 import { Link, useNavigate } from 'react-router-dom';
 import { useStore } from '../../../app/stores/store';
 import LikeButton from '../../likes/LikeButton';
 
 interface Props {
-    post: Post
+    post: PostDetailsDto
 }
 
 export default observer(function PostDetailedHeader({ post }: Props) {
