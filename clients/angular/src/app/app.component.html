@@ -1,0 +1,9 @@
+<div *ngIf="authService.isInitialized | async; else loadingTemplate">
+  <router-outlet></router-outlet>
+</div>
+
+<ng-template #loadingTemplate>
+  <div class="app-loading">
+    <p>Loading app...</p>
+    </div>
+</ng-template>
