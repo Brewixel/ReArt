@@ -1,6 +1,7 @@
 
 using API.Extensions;
 using API.Middleware;
+using API.Seeding;
 using API.SignalR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Authorization;
@@ -9,7 +10,7 @@ namespace API
 {
 	public class Program
 	{
-		public static void Main(string[] args)
+		public static async Task Main(string[] args)
 		{
 			var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +30,7 @@ namespace API
 
 			if (app.Environment.IsDevelopment())
 			{
+				await Seed.RunAsync(app.Services);
 				app.UseSwagger();
 				app.UseSwaggerUI();
 			}
@@ -44,7 +46,7 @@ namespace API
 			app.MapControllers();
 			app.MapHub<CommentHub>("/comments");
 
-			app.Run();
+			await app.RunAsync();
 		}
 	}
 }
