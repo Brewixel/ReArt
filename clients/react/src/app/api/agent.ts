@@ -7,12 +7,6 @@ import { UserDetails, UserFormValues, UserIdentity } from "../models/user";
 import { ImageDto } from "../models/image";
 import { LikesInfo } from "../models/likesInfo";
 
-const sleep = (delay: number) => {
-    return new Promise((resolve) => {
-        setTimeout(resolve, delay);
-    })
-}
-
 axios.defaults.baseURL = 'http://localhost:5010/api';
 
 axios.interceptors.request.use(config => {
@@ -23,10 +17,7 @@ axios.interceptors.request.use(config => {
     return config;
 })
 
-axios.interceptors.response.use(async response => {
-    await sleep(1000);
-    return response;
-}, (error: AxiosError) => {
+axios.interceptors.response.use(undefined, (error: AxiosError) => {
     if (!error.response) return Promise.reject(error);
 
     const {data, status, config} = error.response as AxiosResponse;
