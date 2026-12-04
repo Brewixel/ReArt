@@ -14,7 +14,6 @@ namespace Application.Core
 			CreateMap<Post, Post>();
 			CreateMap<AppUser, UserDetailsDto>();
 			CreateMap<AppUser, UserIdentityDto>();
-			CreateMap<Post, PostDetailsDto>();
 			CreateMap<PostCreateDto, Post>();
 			CreateMap<Comment, CommentDto>();
 			CreateMap<ImageDto, Image>();

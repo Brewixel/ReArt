@@ -1,8 +1,5 @@
 using Application.Core;
-using Application.Images;
 using Application.Interfaces;
-using Application.Likes;
-using Application.Users;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
@@ -52,30 +49,7 @@ namespace Application.Posts
 					.OrderByDescending(post => post.CreatedAt)
 					.ThenByDescending(post => post.Id)
 					.Take(parameters.PageSize + 1)
-					.Select(post => new PostDetailsDto
-					{
-						Id = post.Id,
-						Body = post.Body,
-						CreatedAt = post.CreatedAt,
-						User = post.User == null ? null : new UserDetailsDto
-						{
-							Id = post.User.Id,
-							DisplayName = post.User.DisplayName,
-							CreatedAt = post.User.CreatedAt,
-							Email = post.User.Email,
-							Bio = post.User.Bio
-						},
-						Image = post.Image == null ? null : new ImageDto
-						{
-							Format = post.Image.Format,
-							Base64Data = post.Image.Base64Data
-						},
-						LikesInfo = new LikesInfo
-						{
-							Count = post.Likes.Count(),
-							IsLiked = post.Likes.Any(like => like.UserId == userId)
-						}
-					})
+					.Select(PostDetailsProjection.ForUser(userId))
 					.ToListAsync(cancellationToken);
 
 				var hasNextPage = items.Count > parameters.PageSize;
