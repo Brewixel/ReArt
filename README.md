@@ -1,16 +1,37 @@
 # ReArt
 
-ReArt is a web app where digital artists can share their work and get feedback. Users can publish posts with images, browse the feed, like posts, and leave comments that appear in real time.
+ReArt is a web app for digital artists to publish and share their work. It has an ASP.NET Core API, React and Angular clients, and real-time comments over SignalR.
 
-The repository contains one ASP.NET Core API and two web clients.
+## Backend improvements
+
+### Feed query optimization
+
+EF Core's `Include` on the likes collection produced a SQL result row for each like, repeating the post's Base64 image in each row. The DTO projection returns one row per post and uses SQL `COUNT` and `EXISTS` to compute the like count and whether the current user liked the post. The feed and post details now share the same projection. [Feed projection (`6a037ff`)](https://github.com/Brewixel/ReArt/commit/6a037ff51d2b7d856b74a57e7ae8fad4c6ec9b27) · [Shared projection (`94a4091`)](https://github.com/Brewixel/ReArt/commit/94a4091eee2b23d34f6f4862ba9f2f545224577a)
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Mean elapsed time | 11,776 ms | 772 ms |
+| Median elapsed time | 10,973 ms | 642 ms |
+| SQL result rows | 806 | 21 |
+| SQL result exported as JSON | 499.2 MiB | 22.4 MiB |
+
+The comparison used local SQLite with the same seed data and three runs per version. Both queries returned the same posts in the same order and used `LIMIT 21` for a 20-post page plus one row to detect the next page. Cursor pagination was already in place in both versions. The sizes are for the SQL result exported as JSON, and the elapsed times come from the local measurement report. [SQL queries and individual runs](docs/feed-performance.md)
+
+### Cursor-based feed pagination
+
+The API previously returned the full feed, which React sorted on the client. It now fetches one page at a time using a `(CreatedAt, Id)` cursor and a composite SQLite index. `Id` breaks ties when posts share the same timestamp. Both React and Angular load more pages as the user scrolls and let the user retry a failed load. [Pagination and infinite scrolling (`8ba6572`)](https://github.com/Brewixel/ReArt/commit/8ba657201f700f889f9fda8e9b3dabd92cf095e4)
+
+### Idempotent likes
+
+A unique index on `(PostId, UserId)` enforces one like per user per post. Before adding the constraint, the migration keeps the earliest like for each pair and removes rows with no user. Repeated adds use `ON CONFLICT DO NOTHING`. Repeated removals delete by the same pair, so a retry leaves the post unliked. SQLite tests cover concurrent add and remove requests and migration of legacy data. [Idempotent likes (`63fdb4e`)](https://github.com/Brewixel/ReArt/commit/63fdb4e5852f50681017cbd87e817f9d28669470)
+
+## Tech stack
 
 | Component | Stack | What it does |
 | --- | --- | --- |
 | [API](API/) | ASP.NET Core 8, EF Core, SQLite, MediatR, SignalR | Provides JWT authentication, posts, user profiles, likes, and real-time comments |
 | [React client](clients/react/) | React, TypeScript, MobX, Vite | The main client. Supports sign-up, sign-in, browsing the feed, publishing and editing posts, viewing profiles, liking posts, and commenting |
 | [Angular client](clients/angular/) | Angular, TypeScript, RxJS | Supports sign-up, sign-in, browsing the feed, and viewing individual posts |
-
-The API uses <ins>cursor-based pagination</ins> for the feed, and both clients load the next page as you scroll.
 
 HTTP controllers and the SignalR hub pass commands and queries to [MediatR handlers](Application/) organized by feature.
 
