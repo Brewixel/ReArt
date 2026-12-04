@@ -4,12 +4,13 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Persistence;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace API.Seeding;
 
-internal static partial class Seed
+internal static class Seed
 {
 	private const string DemoPassword = "ReArtDemo2026!";
 	private const int DemoUserCount = 100;
@@ -26,6 +27,7 @@ internal static partial class Seed
 
 		var latestPostDate = DateTime.UtcNow.AddHours(-1);
 		var earliestPostDate = latestPostDate.AddDays(-7);
+		var wallpapers = await LoadWallpapersAsync(earliestPostDate);
 		var accountDate = earliestPostDate.AddDays(-1);
 		AppUser[] authors =
 		[
@@ -44,19 +46,6 @@ internal static partial class Seed
 					string.Join(" ", result.Errors.Select(error => error.Description)));
 		}
 
-		var wallpapers = Wallpapers().Select(wallpaper =>
-		{
-			var fileKey = SHA256.HashData(Encoding.UTF8.GetBytes($"ReArt.WallpaperSeed/{wallpaper.FileName}"));
-			var image = new Image
-			{
-				Id = new Guid(fileKey.AsSpan(0, 16)),
-				Format = wallpaper.Format,
-				Base64Data = wallpaper.Base64Data,
-				CreatedAt = earliestPostDate
-			};
-			var caption = Path.GetFileNameWithoutExtension(wallpaper.FileName).Replace('-', ' ').Replace('_', ' ');
-			return (Caption: caption, Image: image);
-		}).ToArray();
 		var images = wallpapers.Select(wallpaper => wallpaper.Image).ToArray();
 		var wallpaperIds = images.Select(image => image.Id).ToArray();
 		var existingImageIds = (await context.Images.Where(image => wallpaperIds.Contains(image.Id))
@@ -67,6 +56,39 @@ internal static partial class Seed
 		context.ChangeTracker.Clear();
 		await SeedPostsAsync(context, transaction, authors, wallpapers, earliestPostDate, latestPostDate);
 		await transaction.CommitAsync();
+	}
+
+	private static async Task<(string Caption, Image Image)[]> LoadWallpapersAsync(DateTime createdAt)
+	{
+		var path = Path.Combine(AppContext.BaseDirectory, "Seeding", "wallpapers.seed.zip");
+		using var archive = ZipFile.OpenRead(path);
+		var wallpapers = new List<(string Caption, Image Image)>(archive.Entries.Count);
+		foreach (var entry in archive.Entries)
+		{
+			var fileName = entry.Name;
+			var format = Path.GetExtension(fileName) switch
+			{
+				".jpg" or ".jpeg" => "jpeg",
+				".png" => "png",
+				_ => throw new InvalidDataException($"Unsupported wallpaper format: {fileName}")
+			};
+			var bytes = new byte[checked((int)entry.Length)];
+			using var stream = entry.Open();
+			await stream.ReadExactlyAsync(bytes);
+
+			var fileKey = SHA256.HashData(Encoding.UTF8.GetBytes($"ReArt.WallpaperSeed/{fileName}"));
+			var image = new Image
+			{
+				Id = new Guid(fileKey.AsSpan(0, 16)),
+				Format = format,
+				Base64Data = Convert.ToBase64String(bytes),
+				CreatedAt = createdAt
+			};
+			var caption = Path.GetFileNameWithoutExtension(fileName).Replace('-', ' ').Replace('_', ' ');
+			wallpapers.Add((caption, image));
+		}
+
+		return wallpapers.ToArray();
 	}
 
 	private static async Task SeedPostsAsync(
