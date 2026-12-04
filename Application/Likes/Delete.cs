@@ -1,13 +1,8 @@
 using Application.Core;
 using Application.Interfaces;
-using Domain;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 
 namespace Application.Likes
 {
@@ -32,37 +27,11 @@ namespace Application.Likes
 			public async Task<Result<LikesInfo>> Handle(Command request, CancellationToken cancellationToken)
 			{
 				var userId = _userAccessor.GetUserId();
-				var post = await _context.Posts
-					.Include(x => x.Likes)
-					.FirstOrDefaultAsync(x => x.Id == request.PostId);
+				await _context.Likes
+					.Where(like => like.PostId == request.PostId && like.UserId == userId)
+					.ExecuteDeleteAsync(cancellationToken);
 
-				if (post == null)
-				{
-					return Result<LikesInfo>.Failure($"Post with Id {request.PostId} doesn't exist");
-				}
-
-				var like = post.Likes.FirstOrDefault(x => x.UserId == userId);
-
-				if (like == null)
-				{
-					return Result<LikesInfo>.Success(new LikesInfo
-					{
-						Count = post.Likes.Count,
-						IsLiked = false
-					});
-				}
-
-				_context.Remove(like);
-				var result = await _context.SaveChangesAsync() > 0;
-
-				if (!result)
-					return Result<LikesInfo>.Failure("Failed to delete like");
-
-				return Result<LikesInfo>.Success(new LikesInfo
-				{
-					Count = post.Likes.Count,
-					IsLiked = false
-				});
+				return await PostLikes.GetInfoAsync(_context, request.PostId, userId, cancellationToken);
 			}
 		}
 	}

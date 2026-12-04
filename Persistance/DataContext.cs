@@ -39,6 +39,21 @@ namespace Persistence
 			builder.Entity<Post>()
 				.HasIndex(post => new { post.CreatedAt, post.Id });
 
+			builder.Entity<Like>(like =>
+			{
+				like.HasIndex(x => new { x.PostId, x.UserId }).IsUnique();
+				like.HasOne(x => x.Post)
+					.WithMany(x => x.Likes)
+					.HasForeignKey(x => x.PostId)
+					.IsRequired()
+					.OnDelete(DeleteBehavior.Cascade);
+				like.HasOne(x => x.User)
+					.WithMany()
+					.HasForeignKey(x => x.UserId)
+					.IsRequired()
+					.OnDelete(DeleteBehavior.NoAction);
+			});
+
 			builder.Entity<Comment>()
 				.HasOne(x => x.Post)
 				.WithMany(x => x.Comments)
